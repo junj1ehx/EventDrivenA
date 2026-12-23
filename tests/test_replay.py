@@ -151,6 +151,16 @@ class TestScenario(unittest.TestCase):
         self.assertFalse(v["facts"]["windows"]["365"]["complete"])
         self.assertTrue(v["hypothesis"])
 
+    def test_transcript_changes_narrative_only(self):
+        before, after = [
+            features(self.f, f"{ASOF[:10]}T19:{minute}:00+08:00")
+            for minute in (46, 47)
+        ]
+        self.assertTrue(before["indicators"]["cycle"]["history"])
+        self.assertEqual(before["indicators"], after["indicators"])
+        self.assertEqual(before["windows"]["7"]["transcripts"], 0)
+        self.assertEqual(after["windows"]["7"]["transcripts"], 1)
+
     def test_delayed_revision(self):
         revised = self.f["series"][12]
         self.assertEqual(revised["value"], -0.6)
