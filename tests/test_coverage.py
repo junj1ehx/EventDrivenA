@@ -28,6 +28,13 @@ class CoverageTests(unittest.TestCase):
             self.assertEqual(result["counts"]["full"], 1)
             self.assertEqual(result["backtest_eligible_days"], 0)
 
+    def test_two_editions_one_episode_across_url_dates(self):
+        early = dict(ROW, url="https://tv.cctv.com/2024/02/29/VIDETEST19.shtml")
+        late = dict(ROW, url="https://tv.cctv.com/2024/03/01/VIDETEST21.shtml")
+        result = report([early, late], DAY, date(2024, 3, 1))
+        self.assertEqual(result["days"], {"2024-02-29": "full", "2024-03-01": "unexamined"})
+        self.assertEqual(result["backtest_eligible_days"], 0)
+
     def test_directory(self):
         result = report([DIRECTORY], DAY, DAY)
         self.assertEqual(result["counts"]["directory_only"], 1)
