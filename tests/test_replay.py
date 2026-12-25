@@ -8,7 +8,7 @@ from datetime import date
 from eventdrivena.cases import ASOF, calendar, episode, fixture, policy
 from eventdrivena.evaluate import adjudicate, purge
 from eventdrivena.evidence import BASE, adapt, instant, replay
-from eventdrivena.scenario import features, scenario
+from eventdrivena.scenario import comparable, features, scenario
 
 CUT = "2026-12-21T22:00:00+08:00"
 
@@ -160,6 +160,30 @@ class TestScenario(unittest.TestCase):
         self.assertEqual(before["indicators"], after["indicators"])
         self.assertEqual(before["windows"]["7"]["transcripts"], 0)
         self.assertEqual(after["windows"]["7"]["transcripts"], 1)
+
+    def test_statistical_definitions(self):
+        row = dict(series="density", unit="per_10000", scope="manufacturing",
+                   denominator="employment", method="census")
+        self.assertTrue(comparable([row, dict(row)]))
+        for key in row:
+            for value in ("different", None, "unknown"):
+                self.assertFalse(comparable([row, dict(row, **{key: value})]))
+        self.assertFalse(comparable([{"series": "density"}] * 2))
+
+    def test_visible_definition_break(self):
+        rows = [x for x in self.f["series"] if x["series"] == "cycle"]
+        for x in rows:
+            x.update(unit="points", scope="industry", denominator="fixed", method="v1")
+        def cycle():
+            return features(self.f, ASOF)["indicators"]["cycle"]
+        history = cycle()["history"]
+        for index, x in enumerate(history):
+            x["value"] = index + 1
+        self.assertEqual(cycle()["change"], 2)
+        self.f["series"].append(dict(history[1], method="v2", vintage="2030-01-01T00:00:00+08:00"))
+        self.assertEqual(cycle()["change"], 2)
+        history[1]["denominator"] = "new"
+        self.assertIsNone(cycle()["change"])
 
     def test_delayed_revision(self):
         revised = self.f["series"][12]

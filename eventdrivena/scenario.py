@@ -6,6 +6,22 @@ from eventdrivena.cases import DATASET, TOPIC
 from eventdrivena.evidence import instant, replay
 
 
+def comparable(rows):
+    """Require matching documented definitions, except legacy synthetic fixtures."""
+    keys = ("series", "unit", "scope", "denominator", "method")
+    if len(rows) < 2:
+        return False
+    if all(r.get("dataset") == DATASET and not any(k in r for k in keys[1:]) for r in rows):
+        keys = ("series",)
+    for key in keys:
+        value = rows[0].get(key)
+        if not isinstance(value, str) or value.strip().casefold() in {"", "unknown", "未知", "?"}:
+            return False
+        if any(r.get(key) != value for r in rows[1:]):
+            return False
+    return True
+
+
 def features(data, asof):
     if data.get("dataset") != DATASET:
         raise ValueError("此情景验收入口只接收合成数据")
@@ -56,7 +72,9 @@ def features(data, asof):
     indicators = {}
     for name in ("cycle", "technology"):
         values = sorted(latest.get(name, {}).values(), key=lambda x: x["period"])[-3:]
-        slope = None if len(values) < 3 else round(values[-1]["value"] - values[0]["value"], 6)
+        slope = None
+        if len(values) == 3 and comparable(values):
+            slope = round(values[-1]["value"] - values[0]["value"], 6)
         indicators[name] = {
             "history": values,
             "change": slope,
