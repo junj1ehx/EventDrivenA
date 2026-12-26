@@ -1,5 +1,6 @@
 """研究接口的离线契约，所有阈值和角色均为演示假设。"""
 
+import json
 from datetime import timedelta
 
 from eventdrivena.cases import DATASET, TOPIC
@@ -20,6 +21,26 @@ def comparable(rows):
         if any(r.get(key) != value for r in rows[1:]):
             return False
     return True
+
+
+def screen_periods(rows):
+    """Screen visible, unindexed rows. A value may be an ordered table row."""
+    groups = {}
+    for row in rows:
+        key = (row["source"], instant(row["vintage"]), row.get("table"), row["series"],
+               row.get("raw_period", row.get("period")))
+        if not isinstance(key[-1], str) or not key[-1].strip():
+            raise ValueError("missing_period_label")
+        groups.setdefault(key, []).append(row)
+
+    clean, conflicts = [], []
+    for group in groups.values():
+        if any(row["value"] != group[0]["value"] for row in group):
+            conflicts.extend(group)
+        else:
+            clean.extend(group)
+    conflicts.sort(key=lambda row: json.dumps(row, sort_keys=True))
+    return clean, conflicts
 
 
 def features(data, asof):
@@ -55,7 +76,7 @@ def features(data, asof):
             "complete": start >= instant(data["sessions"][0])
             and now <= instant(data["complete_through"]),
         }
-    latest = {}
+    visible = []
     for x in data["series"]:
         if (
             x["domain"] != "statistics"
@@ -65,6 +86,10 @@ def features(data, asof):
             raise ValueError("invalid_statistics_domain")
         if max(instant(x[v]) for v in ("published", "recorded", "vintage")) > now:
             continue
+        visible.append(x)
+    clean, conflicts = screen_periods(visible)
+    latest = {}
+    for x in clean:
         series = latest.setdefault(x["series"], {})
         old = series.get(x["period"])
         if not old or instant(x["vintage"]) > instant(old["vintage"]):
@@ -119,6 +144,7 @@ def features(data, asof):
         "exposure": exposure,
         "edges": graph,
         "quarantine": state["quarantine"],
+        **({"period_conflicts": conflicts} if conflicts else {}),
     }
 
 
