@@ -71,6 +71,16 @@ class TestSource(unittest.TestCase):
         self.assertEqual(r["groups"]["hn-open"]["primary_ids"], ["hn-text"])
         self.assertEqual(r["groups"]["hn-open"]["next_observation"], "2026-12-22T09:30:00+08:00")
 
+    def test_holiday_sessions_keep_independent_events(self):
+        opens = [f"2021-09-{d}T09:30:00+08:00" for d in (22, 23, 24, 27, 28)]
+        rows = [r for d in range(20, 28) for r in episode(date(2021, 9, d), f"day{d}")]
+        groups = replay(rows, "2021-09-27T22:00:00+08:00", opens)["groups"]
+        self.assertEqual(len(groups), 8)
+        self.assertEqual(
+            [groups[f"day{d}"]["next_observation"] for d in range(20, 28)],
+            [opens[i] for i in (0, 0, 1, 2, 3, 3, 3, 4)],
+        )
+
     def test_transcript_visibility(self):
         f = episode(date(2026, 12, 20), "example")
         for minute, n in [(5, 1), (20, 2), (46, 2), (47, 3)]:
