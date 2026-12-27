@@ -152,6 +152,7 @@ def scenario(data, asof):
     f = features(data, asof)
     w = f["windows"]
     event = w["7"]["transcripts"] > 0
+    missing_event = not event and not w["7"]["complete"]
     cancelled = any(step[1] == "撤回" for step in w["90"]["steps"])
     trend = f["indicators"]
     macro = trend["cycle"]["change"]
@@ -159,7 +160,7 @@ def scenario(data, asof):
     momentum = f["momentum20"]
     reasons = []
     if not event:
-        reasons.append("七日内无可核验联播文字稿")
+        reasons.append("七日覆盖不足，联播事件未知" if missing_event else "七日内无可核验联播文字稿")
     if not w["90"]["complete"] or macro is None or tech is None:
         reasons.append("阶段轨迹或指标历史不足")
     if not f["exposure"] or momentum is None:
@@ -170,8 +171,8 @@ def scenario(data, asof):
     supportive = eligible and bool(w["90"]["regions"]) and (macro > 0 or tech > 0)
     # 信号为二值规则及弃权。没有将角色数或模拟频率转换为概率。
     indicator_only = None if momentum is None else int(momentum > 0)
-    event_only = int(event and not cancelled)
-    joined = None if momentum is None else int(event_only and indicator_only)
+    event_only = None if missing_event and not cancelled else int(event and not cancelled)
+    joined = None if event_only is None or indicator_only is None else int(event_only and indicator_only)
     overlay = int(supportive and joined) if eligible else None
     scores = {
         "indicator_only": indicator_only,
