@@ -4,7 +4,7 @@ from statistics import mean
 
 from eventdrivena.cases import DATASET
 from eventdrivena.evidence import instant, replay
-from eventdrivena.scenario import scenario
+from eventdrivena.scenario import scenario, window_coverage
 from eventdrivena.watch import first_possible_publication
 
 
@@ -32,7 +32,7 @@ def adjudicate(d, forecast, h, evaluated_at):
             ):
                 supporting.append(r["id"])
     # 仅在合成语料声明完整覆盖时才允许负标签。
-    covered = end <= instant(d["complete_through"]) and not resolved["quarantine"] and key
+    covered = window_coverage(d, start, end)["local"] and not resolved["quarantine"] and key
     label = 1 if supporting else 0 if covered else None
     sessions = [x for x in d["sessions"] if start < instant(x) <= end]
     bars = {}

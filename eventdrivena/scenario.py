@@ -43,6 +43,26 @@ def screen_periods(rows):
     return clean, conflicts
 
 
+def window_coverage(data, start, end):
+    """Synthetic (start, end] window, with declared [start, end) gaps."""
+    gaps = data.get("coverage_gaps", [])
+    if data.get("dataset") != DATASET or not isinstance(gaps, list) or start >= end:
+        raise ValueError("invalid_coverage")
+    bounded = instant(data["sessions"][0]) <= start and end <= instant(data["complete_through"])
+    covered = {"cctv": bounded, "local": bounded}
+    # Timestamps have microsecond resolution. Exclude the left endpoint.
+    first = start + timedelta(microseconds=1)
+    for gap in gaps:
+        if not isinstance(gap, dict) or gap.get("source") not in ("cctv", "local"):
+            raise ValueError("invalid_gap_source")
+        left, right = instant(gap.get("start")), instant(gap.get("end"))
+        if left >= right:
+            raise ValueError("invalid_gap_interval")
+        if left <= end and right > first:
+            covered[gap["source"]] = False
+    return covered
+
+
 def features(data, asof):
     if data.get("dataset") != DATASET:
         raise ValueError("此情景验收入口只接收合成数据")
@@ -68,13 +88,13 @@ def features(data, asof):
     for days in (7, 90, 365):
         start = now - timedelta(days=days)
         current = [r for r in local if instant(r["visible"]) > start]
+        coverage = window_coverage(data, start, now)
         windows[str(days)] = {
             "transcripts": sum(t > start for t, k in primary),
             "regions": sorted({r["region"] for r in current if r["stage"] != "撤回"}),
             "steps": [[r["visible"], r["stage"], r["id"]] for r in current],
-            # 只在明确标注合成样本覆盖起点后计作完整观测。
-            "complete": start >= instant(data["sessions"][0])
-            and now <= instant(data["complete_through"]),
+            "coverage": coverage,
+            "complete": all(coverage.values()),
         }
     visible = []
     for x in data["series"]:
@@ -152,7 +172,7 @@ def scenario(data, asof):
     f = features(data, asof)
     w = f["windows"]
     event = w["7"]["transcripts"] > 0
-    missing_event = not event and not w["7"]["complete"]
+    missing_event = not event and not w["7"]["coverage"]["cctv"]
     cancelled = any(step[1] == "撤回" for step in w["90"]["steps"])
     trend = f["indicators"]
     macro = trend["cycle"]["change"]
