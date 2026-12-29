@@ -24,6 +24,10 @@ LOCAL = {
     "sjrb.zj.gov.cn": ("浙江", "省地方金融监管局（省金融办）", r"/art/.*\.html"),
     "www.gdjct.gd.gov.cn": ("广东", "中共广东省纪律检查委员会", r"/ttxw/content/.*\.html"),
 }
+BAIYUN_NOTICES = {
+    "zdbcazfaggxx": ("区土地开发中心", "草案"),
+    "zdggxx": ("区规划和自然资源分局（区林业局）", "印发"),
+}
 CCTV = {"catalog": "tv.cctv.com", "clip": "tv.cctv.com", "transcript": "news.cctv.com"}
 ISSUERS = {site: {name, name + "办公厅"} for site, (_, name, _) in LOCAL.items()}
 ISSUERS["sjrb.zj.gov.cn"] = {"省地方金融监管局（省金融办）"}
@@ -86,6 +90,18 @@ def adapt(r):
         if kind == "transcript" and r.get("program") != "新闻联播":
             raise ValueError("not_xwlb")
         region = None
+    elif kind == "local" and host == "www.by.gov.cn":
+        match = re.fullmatch(
+            r"/zwgk/zdlyxxgkzl/zdxxgkzl/([a-z]+)/content/post_[0-9]+\.html", path
+        )
+        if not match or match[1] not in BAIYUN_NOTICES:
+            raise ValueError("not_policy_path")
+        issuer, stage = BAIYUN_NOTICES[match[1]]
+        if r.get("origin") or r.get("source") != issuer:
+            raise ValueError("unapproved_origin")
+        if r["stage"] != stage:
+            raise ValueError("notice_stage_mismatch")
+        region = "广州"
     elif kind == "local" and host in LOCAL:
         region, _, pattern = LOCAL[host]
         if not re.fullmatch(pattern, path):
